@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,7 +13,7 @@ import {
 
 import { useSQLiteContext } from 'expo-sqlite';
 
-// Tipagem simples para os itens
+// Tipagem
 interface FoodItem {
   id: string;
   name: string;
@@ -28,8 +30,7 @@ interface Meal {
   timestamp: string;
 }
 
-const NutritionSection: React.FC = () => {
-  // Estados do formulário
+const NutritionSection = () => {
   const [mealName, setMealName] = useState('');
   const [foodName, setFoodName] = useState('');
   const [calories, setCalories] = useState('');
@@ -38,20 +39,17 @@ const NutritionSection: React.FC = () => {
   const [fats, setFats] = useState('');
   const db = useSQLiteContext();
 
-  // Estado que armazena os itens da refeição atual (antes de salvar)
   const [currentMealItems, setCurrentMealItems] = useState<FoodItem[]>([]);
-
-  // Estado que simula o "store" (histórico de refeições)
   const [meals, setMeals] = useState<Meal[]>([]);
 
   const handleAddItem = () => {
     if (!foodName) {
-      Alert.alert("Erro", "Digite o nome do alimento");
+      Alert.alert("Atenção", "Informe o nome do alimento para continuar.");
       return;
     }
 
     const newItem: FoodItem = {
-      id: Math.random().toString(36).substr(2, 9), // Fallback para crypto.randomUUID()
+      id: Math.random().toString(36).substring(2, 9),
       name: foodName,
       calories: parseFloat(calories) || 0,
       protein: parseFloat(protein) || 0,
@@ -60,8 +58,6 @@ const NutritionSection: React.FC = () => {
     };
 
     setCurrentMealItems([...currentMealItems, newItem]);
-
-    // Limpar campos de alimento
     setFoodName('');
     setCalories('');
     setProtein('');
@@ -69,15 +65,11 @@ const NutritionSection: React.FC = () => {
     setFats('');
   };
 
-  // 1. Função para carregar as refeições do banco
   const fetchMeals = useCallback(async () => {
     try {
-      // Buscamos as refeições
       const allMeals = await db.getAllAsync<any>('SELECT * FROM meals ORDER BY timestamp DESC');
-
       const mealsWithItems = [];
       for (const meal of allMeals) {
-        // Buscamos os itens de cada refeição
         const items = await db.getAllAsync<FoodItem>(
           'SELECT id, name, calories, protein, carbs, fats FROM food_items WHERE meal_id = ?',
           [meal.id]
@@ -90,25 +82,22 @@ const NutritionSection: React.FC = () => {
     }
   }, [db]);
 
-  // Carrega ao montar o componente
   useEffect(() => {
     fetchMeals();
   }, [fetchMeals]);
 
-  // 2. Função para salvar no SQLite
+
   const handleSaveMeal = async () => {
     if (currentMealItems.length === 0) return;
 
     try {
       await db.withTransactionAsync(async () => {
-        // Inserir a refeição
         const result = await db.runAsync(
           'INSERT INTO meals (name, timestamp) VALUES (?, ?);',
-          [mealName, new Date().toISOString()]
+          [mealName || 'Refeição sem nome', new Date().toISOString()]
         );
         const mealId = result.lastInsertRowId;
 
-        // Inserir cada alimento vinculado à refeição
         for (const item of currentMealItems) {
           await db.runAsync(
             'INSERT INTO food_items (meal_id, name, calories, protein, carbs, fats) VALUES (?, ?, ?, ?, ?, ?);',
@@ -117,175 +106,219 @@ const NutritionSection: React.FC = () => {
         }
       });
 
-      // Resetar estados e atualizar lista
       setCurrentMealItems([]);
-      setMealName('Café da Manhã');
+      setMealName('');
       fetchMeals();
-      Alert.alert("Sucesso", "Refeição salva com sucesso!");
+      Alert.alert("Sucesso", "Refeição registrada no diário!");
     } catch (error) {
-      console.error("Erro ao salvar refeição:", error);
+      console.error("Erro ao salvar:", error);
     }
   };
 
-  // 3. Função para deletar
   const deleteMeal = async (id: string) => {
-    try {
-      const nutrition_id = parseInt(id);
-      await db.runAsync('DELETE FROM meals WHERE id = ?', [nutrition_id]);
-      fetchMeals(); // Recarrega a lista
-    } catch (error) {
-      console.error("Erro ao deletar:", error);
-    }
+    Alert.alert("Excluir", "Deseja remover esta refeição?", [
+      { text: "Cancelar", style: "cancel" },
+      { 
+        text: "Excluir", 
+        style: "destructive", 
+        onPress: async () => {
+          try {
+            await db.runAsync('DELETE FROM meals WHERE id = ?', [parseInt(id)]);
+            fetchMeals();
+          } catch (error) {
+            console.error(error);
+          }
+        } 
+      }
+    ]);
   };
 
   const todayStr = new Date().toISOString().split('T')[0];
 
   return (
-    <ScrollView style={styles.container}>
-      <View style={styles.card}>
-        <Text style={styles.title}>Registrar Refeição</Text>
+    <KeyboardAvoidingView 
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'} 
+      style={{flex: 1}}
+    >
+      <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 40 }}>
+        <View style={styles.header}>
+          <Text style={styles.headerTitle}>Diário Nutricional</Text>
+          <Text style={styles.headerSubtitle}>Acompanhe sua evolução diária</Text>
+        </View>
 
-        <Text style={styles.label}>Título da Refeição</Text>
-        <TextInput
-          style={styles.input}
-          value={mealName}
-          onChangeText={setMealName}
-          placeholder='Ex: Café da Manhã'
-          placeholderTextColor="#64748b"
-        />
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Registrar Refeição</Text>
+          
+          <Text style={styles.label}>Título (Ex: Jantar)</Text>
+          <TextInput
+            style={styles.input}
+            value={mealName}
+            onChangeText={setMealName}
+            placeholder='O que você está comendo?'
+            placeholderTextColor="#94A3B8"
+          />
 
-        <View style={styles.foodForm}>
-          <Text style={styles.label}>Alimento / Item</Text>
+          <View style={styles.divider} />
+
+          <Text style={styles.label}>Nome do Alimento</Text>
           <TextInput
             style={styles.input}
             value={foodName}
             onChangeText={setFoodName}
-            placeholder="Ex: Ovo Cozido"
-            placeholderTextColor="#64748b"
+            placeholder="Ex: Frango Grelhado"
+            placeholderTextColor="#94A3B8"
           />
 
           <View style={styles.grid}>
             <View style={styles.gridItem}>
-              <Text style={styles.label}>Kcal</Text>
-              <TextInput
-                style={styles.input}
-                keyboardType="numeric"
-                value={calories}
-                onChangeText={setCalories}
-              />
+              <Text style={styles.labelSmall}>Kcal</Text>
+              <TextInput style={styles.inputSmall} keyboardType="numeric" value={calories} onChangeText={setCalories} placeholder="0"/>
             </View>
             <View style={styles.gridItem}>
-              <Text style={styles.label}>Prot (g)</Text>
-              <TextInput style={styles.input} keyboardType="numeric" value={protein} onChangeText={setProtein} />
-            </View>
-          </View>
-
-          <View style={styles.grid}>
-            <View style={styles.gridItem}>
-              <Text style={styles.label}>Carb (g)</Text>
-              <TextInput
-                style={styles.input}
-                keyboardType="numeric"
-                value={carbs}
-                onChangeText={setCarbs}
-              />
+              <Text style={styles.labelSmall}>Prot (g)</Text>
+              <TextInput style={styles.inputSmall} keyboardType="numeric" value={protein} onChangeText={setProtein} placeholder="0"/>
             </View>
             <View style={styles.gridItem}>
-              <Text style={styles.label}>Gord (g)</Text>
-              <TextInput style={styles.input} keyboardType="numeric" value={fats} onChangeText={setFats} />
+              <Text style={styles.labelSmall}>Carb (g)</Text>
+              <TextInput style={styles.inputSmall} keyboardType="numeric" value={carbs} onChangeText={setCarbs} placeholder="0"/>
+            </View>
+            <View style={styles.gridItem}>
+              <Text style={styles.labelSmall}>Gord (g)</Text>
+              <TextInput style={styles.inputSmall} keyboardType="numeric" value={fats} onChangeText={setFats} placeholder="0"/>
             </View>
           </View>
 
           <TouchableOpacity style={styles.btnAddItem} onPress={handleAddItem}>
-            <Text style={styles.btnText}>Incluir Alimento</Text>
+            <Text style={styles.btnTextAdd}>+ Adicionar ao prato</Text>
           </TouchableOpacity>
+
+          {currentMealItems.length > 0 && (
+            <View style={styles.currentMealContainer}>
+              <Text style={styles.subtitle}>Itens Selecionados:</Text>
+              {currentMealItems.map(item => (
+                <View key={item.id} style={styles.foodRow}>
+                  <Text style={styles.foodRowText}>{item.name}</Text>
+                  <Text style={styles.foodRowSub}>{item.calories} kcal</Text>
+                </View>
+              ))}
+
+              <TouchableOpacity style={styles.btnSaveMeal} onPress={handleSaveMeal}>
+                <Text style={styles.btnTextBold}>Salvar Refeição Completa</Text>
+              </TouchableOpacity>
+            </View>
+          )}
         </View>
 
-        {/* Lista de itens atuais */}
-        {currentMealItems.length > 0 && (
-          <View style={{ marginTop: 20 }}>
-            <Text style={styles.subtitle}>Itens da Refeição</Text>
-            {currentMealItems.map(item => (
-              <View key={item.id} style={styles.foodRow}>
-                <Text style={styles.foodRowText}>{item.name}</Text>
-                <Text style={styles.foodRowSub}>{item.calories} kcal</Text>
+        <View style={styles.historySection}>
+          <Text style={styles.sectionTitle}>Hoje</Text>
+          {meals.filter(m => m.timestamp.startsWith(todayStr)).length === 0 && (
+            <Text style={styles.emptyText}>Nenhuma refeição hoje.</Text>
+          )}
+          {meals.filter(m => m.timestamp.startsWith(todayStr)).map(m => (
+            <View key={m.id} style={styles.historyCard}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.historyName}>{m.name || "Refeição"}</Text>
+                <Text style={styles.historyDetail}>
+                  {m.items.length} itens • {m.items.reduce((acc, i) => acc + i.calories, 0).toFixed(0)} kcal
+                </Text>
               </View>
-            ))}
-
-            <TouchableOpacity style={styles.btnSaveMeal} onPress={handleSaveMeal}>
-              <Text style={styles.btnTextBold}>Salvar Refeição no Diário</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-      </View>
-
-      {/* Histórico */}
-      <View style={styles.historySection}>
-        <Text style={styles.title}>Histórico de Hoje</Text>
-        {meals.filter(m => m.timestamp.startsWith(todayStr)).map(m => (
-          <View key={m.id} style={styles.historyCard}>
-            <View>
-              <Text style={styles.historyName}>{m.name}</Text>
-              <Text style={styles.historyDetail}>
-                {m.items.length} itens • {m.items.reduce((acc, i) => acc + i.calories, 0).toFixed(0)} kcal
-              </Text>
+              <TouchableOpacity onPress={() => deleteMeal(m.id)} style={styles.deleteBtn}>
+                <Text style={styles.deleteBtnText}>Excluir</Text>
+              </TouchableOpacity>
             </View>
-            <TouchableOpacity onPress={() => deleteMeal(m.id)}>
-              <Text style={{ color: '#ef4444' }}>Excluir</Text>
-            </TouchableOpacity>
-          </View>
-        ))}
-      </View>
-    </ScrollView>
+          ))}
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0f172a', padding: 16 },
-  card: { backgroundColor: '#1e293b', padding: 20, borderRadius: 24, borderWidth: 1, borderColor: '#334155' },
-  title: { color: '#f8fafc', fontSize: 20, fontWeight: 'bold', marginBottom: 16 },
-  subtitle: { color: '#f8fafc', fontSize: 14, fontWeight: '600', marginBottom: 10 },
-  label: { color: '#94a3b8', fontSize: 12, marginBottom: 4 },
-  input: {
-    backgroundColor: '#0f172a',
-    color: '#fff',
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#334155'
+  container: { flex: 1, backgroundColor: '#F8FAFC' },
+  header: { paddingHorizontal: 20, paddingTop: 60, marginBottom: 20 },
+  headerTitle: { fontSize: 28, fontWeight: '800', color: '#1E293B' },
+  headerSubtitle: { fontSize: 16, color: '#64748B' },
+  card: { 
+    backgroundColor: '#FFFFFF', 
+    marginHorizontal: 16, 
+    padding: 20, 
+    borderRadius: 24,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 15,
+    elevation: 3,
   },
-  foodForm: { backgroundColor: 'rgba(30, 41, 59, 0.5)', padding: 12, borderRadius: 16, borderWidth: 1, borderColor: '#334155' },
-  grid: { flexDirection: 'row', justifyContent: 'space-between' },
-  gridItem: { width: '48%' },
-  btnAddItem: { backgroundColor: '#334155', padding: 12, borderRadius: 12, alignItems: 'center' },
-  btnSaveMeal: { backgroundColor: '#059669', padding: 16, borderRadius: 12, alignItems: 'center', marginTop: 15 },
-  btnText: { color: '#fff', fontSize: 14 },
+  sectionTitle: { fontSize: 18, fontWeight: '700', color: '#334155', marginBottom: 16 },
+  subtitle: { fontSize: 14, fontWeight: '600', color: '#64748B', marginBottom: 10, marginTop: 10 },
+  label: { color: '#64748B', fontSize: 13, fontWeight: '600', marginBottom: 6, marginLeft: 4 },
+  labelSmall: { color: '#94A3B8', fontSize: 11, fontWeight: '600', marginBottom: 4, textAlign: 'center' },
+  input: {
+    backgroundColor: '#F1F5F9',
+    color: '#1E293B',
+    borderRadius: 12,
+    padding: 14,
+    fontSize: 16,
+    marginBottom: 16,
+  },
+  divider: { height: 1, backgroundColor: '#F1F5F9', marginVertical: 10 },
+  grid: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 16 },
+  gridItem: { width: '22%' },
+  inputSmall: {
+    backgroundColor: '#F1F5F9',
+    color: '#1E293B',
+    borderRadius: 10,
+    padding: 10,
+    textAlign: 'center',
+    fontSize: 14,
+  },
+  btnAddItem: { 
+    backgroundColor: '#E2E8F0', 
+    padding: 14, 
+    borderRadius: 12, 
+    alignItems: 'center' 
+  },
+  btnTextAdd: { color: '#475569', fontSize: 15, fontWeight: '600' },
+  btnSaveMeal: { 
+    backgroundColor: '#10B981', 
+    padding: 16, 
+    borderRadius: 12, 
+    alignItems: 'center', 
+    marginTop: 20,
+    shadowColor: "#10B981",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4
+  },
   btnTextBold: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
+  currentMealContainer: { marginTop: 10 },
   foodRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    padding: 12,
-    backgroundColor: '#334155',
-    borderRadius: 12,
-    marginBottom: 8
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9'
   },
-  foodRowText: { color: '#fff', fontSize: 12 },
-  foodRowSub: { color: '#94a3b8', fontSize: 12 },
-  historySection: { marginTop: 24, marginBottom: 40 },
+  foodRowText: { color: '#334155', fontSize: 15 },
+  foodRowSub: { color: '#94A3B8', fontSize: 14 },
+  historySection: { marginTop: 30, paddingHorizontal: 20 },
   historyCard: {
-    backgroundColor: '#1e293b',
+    backgroundColor: '#FFFFFF',
     padding: 16,
-    borderRadius: 16,
+    borderRadius: 18,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10,
+    marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#334155'
+    borderColor: '#F1F5F9'
   },
-  historyName: { color: '#fff', fontWeight: 'bold' },
-  historyDetail: { color: '#64748b', fontSize: 12 }
+  historyName: { color: '#1E293B', fontSize: 16, fontWeight: '700' },
+  historyDetail: { color: '#64748B', fontSize: 13, marginTop: 2 },
+  deleteBtn: { padding: 8 },
+  deleteBtnText: { color: '#EF4444', fontWeight: '600', fontSize: 13 },
+  emptyText: { textAlign: 'center', color: '#94A3B8', marginTop: 20 }
 });
 
 export default NutritionSection;

@@ -22,10 +22,11 @@ export async function initDatabase(db: SQLite.SQLiteDatabase) {
       );
 
       CREATE TABLE IF NOT EXISTS schedule (
-    day TEXT PRIMARY KEY,
-    workout_id INTEGER,
-    FOREIGN KEY (workout_id) REFERENCES workouts (id) ON DELETE SET NULL
-  );
+  day TEXT PRIMARY KEY,
+  workout_id INTEGER,
+  is_rest_day INTEGER DEFAULT 0, -- 0 para treino, 1 para descanso
+  FOREIGN KEY (workout_id) REFERENCES workouts (id) ON DELETE SET NULL
+);
 
   CREATE TABLE IF NOT EXISTS meals (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -90,6 +91,15 @@ export async function initDatabase(db: SQLite.SQLiteDatabase) {
     date TEXT DEFAULT CURRENT_TIMESTAMP, -- Salva a data automaticamente
     FOREIGN KEY (exercise_id) REFERENCES exercises (id) ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS workout_checkins (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  date TEXT UNIQUE, -- Formato 'YYYY-MM-DD'
+  workout_id INTEGER,
+  done INTEGER DEFAULT 0,
+  FOREIGN KEY (workout_id) REFERENCES workouts (id)
+);
+
     `);
     console.log("Banco de dados inicializado com sucesso");
   } catch (error) {

@@ -1,9 +1,13 @@
 import { Exercise, Workout } from '@/types/workoutType';
+import { useFocusEffect } from '@react-navigation/native';
 import { useSQLiteContext } from 'expo-sqlite';
-import { Trash2 } from "lucide-react-native";
-import React, { useEffect, useState } from 'react';
+import { ClipboardList, Dumbbell, Plus, Save, Trash2 } from "lucide-react-native";
+import React, { useCallback, useState } from 'react';
 import {
-  Alert, ScrollView,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -11,7 +15,7 @@ import {
   View
 } from 'react-native';
 
-const WorkoutsSection = () => { // Removido o { store }
+const WorkoutsSection = () => {
   const [name, setName] = useState('');
   const [exerciseName, setExerciseName] = useState('');
   const [sets, setSets] = useState('3');
@@ -19,24 +23,26 @@ const WorkoutsSection = () => { // Removido o { store }
   const [observation, setObservation] = useState('');
   const db = useSQLiteContext();
 
-  // --- ESTADO LOCAL PARA SIMULAR O BANCO DE DADOS ---
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [tempExercises, setTempExercises] = useState<Exercise[]>([]);
 
-  useEffect(() => {
-    fetchWorkouts();
-  }, []); // Isso roda uma vez quando o componente abre
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchWorkouts();
+    }, []) // Mantenha o array vazio aqui
+  );
 
   const handleAddWorkout = async () => {
-    if (!name || tempExercises.length === 0) return;
+    if (!name || tempExercises.length === 0) {
+      Alert.alert("Atenção", "Dê um nome ao treino e adicione ao menos um exercício.");
+      return;
+    }
 
-    // Iniciamos uma transação para garantir que tudo seja salvo corretamente
     await db.withTransactionAsync(async () => {
-      // 1. Inserir o Treino
       const result = await db.runAsync('INSERT INTO workouts (name) VALUES (?);', [name]);
       const workoutId = result.lastInsertRowId;
 
-      // 2. Inserir todos os exercícios temporários vinculados ao ID do treino
       for (const ex of tempExercises) {
         await db.runAsync(
           'INSERT INTO exercises (workout_id, name, sets, reps, observation) VALUES (?, ?, ?, ?, ?);',
@@ -45,50 +51,39 @@ const WorkoutsSection = () => { // Removido o { store }
       }
     });
 
-    // Limpar campos e recarregar lista
     setName('');
     setTempExercises([]);
-    fetchWorkouts(); // Função para buscar os dados novamente
+    fetchWorkouts();
   };
 
   const fetchWorkouts = async () => {
-    // Busca todos os treinos
     const allWorkouts = await db.getAllAsync<{ id: number, name: string }>('SELECT * FROM workouts');
-
     const formattedWorkouts: Workout[] = [];
 
     for (const workout of allWorkouts) {
-      // Busca os exercícios de cada treino específico
       const exercises = await db.getAllAsync<any>(
         'SELECT * FROM exercises WHERE workout_id = ?',
         [workout.id]
       );
       formattedWorkouts.push({ id: workout.id.toString(), name: workout.name, exercises });
     }
-
     setWorkouts(formattedWorkouts);
   };
 
   const handleDeleteWorkout = async (id: string) => {
     try {
       const workoutId = parseInt(id);
-      // Executa o comando de delete no banco de dados
       await db.runAsync('DELETE FROM workouts WHERE id = ?;', [workoutId]);
-
-      // Após deletar, atualizamos a lista visual chamando a função de busca
       await fetchWorkouts();
-
-      console.log(`Treino ${workoutId} removido com sucesso.`);
     } catch (error) {
-      console.error("Erro ao deletar treino:", error);
-      alert("Não foi possível excluir o treino.");
+      Alert.alert("Erro", "Não foi possível excluir o treino.");
     }
   };
 
   const confirmDelete = (id: string) => {
     Alert.alert(
       "Excluir Treino",
-      "Tem certeza que deseja apagar este treino e todos os exercícios dele?",
+      "Tem certeza que deseja apagar este treino?",
       [
         { text: "Cancelar", style: "cancel" },
         { text: "Excluir", style: "destructive", onPress: () => handleDeleteWorkout(id) }
@@ -106,161 +101,220 @@ const WorkoutsSection = () => { // Removido o { store }
     };
     setTempExercises([...tempExercises, newExercise]);
     setExerciseName('');
+    setObservation('');
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 40 }}>
-      {/* FORMULÁRIO DE CRIAÇÃO (Igual ao seu) */}
-      <View style={styles.card}>
-        <Text style={styles.title}>Criar Novo Treino</Text>
-        <Text style={styles.label}>Nome da Ficha</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Ex: Treino A - Costas"
-          placeholderTextColor="#64748b"
-          value={name}
-          onChangeText={setName}
-        />
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      style={{ flex: 1 }}
+    >
+      <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 60 }}>
 
-        <View style={styles.innerCard}>
-          <Text style={styles.innerTitle}>Adicionar Exercício</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Nome do Exercício"
-            placeholderTextColor="#64748b"
-            value={exerciseName}
-            onChangeText={setExerciseName}
-          />
-          <View style={styles.row}>
-            <View style={{ flex: 1, marginRight: 8 }}>
-              <Text style={styles.labelSmall}>Séries</Text>
-              <TextInput
-                style={styles.input}
-                keyboardType="numeric"
-                value={sets}
-                onChangeText={setSets}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.labelSmall}>Repetições</Text>
-              <TextInput
-                style={styles.input}
-                value={reps}
-                onChangeText={setReps}
-              />
-            </View>
-          </View>
-          <View style={styles.row}>
-            <View style={{ flex: 1, marginRight: 8 }}>
-              <Text style={styles.labelSmall}>Observação</Text>
-              <TextInput
-                style={styles.input}
-                value={observation}
-                onChangeText={setObservation}
-              />
-            </View>
-          </View>
-          <TouchableOpacity style={styles.secondaryButton} onPress={handleAddTempExercise}>
-            <Text style={styles.buttonText}>Incluir Exercício</Text>
-          </TouchableOpacity>
+        <View style={styles.header}>
+          <Text style={styles.headerSubtitle}>Bem-vindo de volta,</Text>
+          <Text style={styles.headerTitle}>Seus Treinos</Text>
         </View>
 
-        {/* LISTA TEMPORÁRIA */}
-        <View style={{ marginTop: 20 }}>
-          <Text style={styles.innerTitle}>Lista de Exercícios</Text>
-          {tempExercises.length === 0 ? (
-            <Text style={styles.emptyText}>Adicione exercícios acima...</Text>
-          ) : (
-            tempExercises.map(ex => (
-              <View key={ex.id} style={styles.exerciseItem}>
-                <Text style={styles.exerciseName}>{ex.name}</Text>
-                <Text style={styles.exerciseDetail}>{ex.sets}x{ex.reps}</Text>
+        {/* FORMULÁRIO DE CRIAÇÃO */}
+        <View style={styles.card}>
+          <View style={styles.rowAlign}>
+            <ClipboardList size={22} color="#2563eb" />
+            <Text style={styles.title}>Criar Nova Ficha</Text>
+          </View>
+
+          <Text style={styles.label}>Nome do Treino</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="Ex: Treino A - Superior"
+            placeholderTextColor="#94a3b8"
+            value={name}
+            onChangeText={setName}
+          />
+
+          <View style={styles.innerCard}>
+            <Text style={styles.innerTitle}>Adicionar Exercício</Text>
+
+            <TextInput
+              style={styles.inputWhite}
+              placeholder="Nome do Exercício"
+              placeholderTextColor="#94a3b8"
+              value={exerciseName}
+              onChangeText={setExerciseName}
+            />
+
+            <View style={styles.row}>
+              <View style={{ flex: 1, marginRight: 8 }}>
+                <Text style={styles.labelSmall}>Séries</Text>
+                <TextInput
+                  style={styles.inputWhite}
+                  keyboardType="numeric"
+                  value={sets}
+                  onChangeText={setSets}
+                />
               </View>
-            ))
+              <View style={{ flex: 1 }}>
+                <Text style={styles.labelSmall}>Reps</Text>
+                <TextInput
+                  style={styles.inputWhite}
+                  value={reps}
+                  onChangeText={setReps}
+                />
+              </View>
+            </View>
+
+            <TouchableOpacity style={styles.secondaryButton} onPress={handleAddTempExercise}>
+              <Plus size={18} color="#2563eb" style={{ marginRight: 6 }} />
+              <Text style={styles.secondaryButtonText}>Incluir na lista</Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* LISTA TEMPORÁRIA */}
+          <View style={{ marginTop: 20 }}>
+            <Text style={styles.label}>Exercícios adicionados ({tempExercises.length})</Text>
+            {tempExercises.length === 0 ? (
+              <Text style={styles.emptyText}>Nenhum exercício incluído ainda.</Text>
+            ) : (
+              tempExercises.map(ex => (
+                <View key={ex.id} style={styles.exerciseItem}>
+                  <Text style={styles.exerciseName}>{ex.name}</Text>
+                  <Text style={styles.exerciseDetail}>{ex.sets} x {ex.reps}</Text>
+                </View>
+              ))
+            )}
+          </View>
+
+          {tempExercises.length > 0 && (
+            <TouchableOpacity style={styles.primaryButton} onPress={handleAddWorkout}>
+              <Save size={20} color="#fff" style={{ marginRight: 8 }} />
+              <Text style={styles.primaryButtonText}>Finalizar Treino</Text>
+            </TouchableOpacity>
           )}
         </View>
 
-        {tempExercises.length > 0 && (
-          <TouchableOpacity style={styles.primaryButton} onPress={handleAddWorkout}>
-            <Text style={styles.primaryButtonText}>Salvar Ficha de Treino</Text>
-          </TouchableOpacity>
-        )}
-      </View>
+        {/* LISTAGEM DE TREINOS */}
+        <Text style={[styles.label, { marginLeft: 4, marginBottom: 12 }]}>MEUS TREINOS SALVOS</Text>
 
-      {/* LISTAGEM DE TREINOS - Agora usando o estado local 'workouts' */}
-      <View style={styles.grid}>
-        {workouts.map((w) => (
-          <View key={w.id} style={styles.workoutCard}>
-            <View style={styles.rowBetween}>
-              <Text style={styles.workoutTitle}>{w.name}</Text>
-              <TouchableOpacity onPress={() => confirmDelete(w.id)}>
-                <Trash2 size={20} color="#ef4444" />
-              </TouchableOpacity>
-            </View>
-
-            {w.exercises.map((ex) => (
-              <View key={ex.id} style={styles.rowBetweenItem}>
-                <Text style={styles.exerciseListText}>• {ex.name}</Text>
-                <Text style={styles.exerciseListDetail}>{ex.sets}x{ex.reps}</Text>
+        <View style={styles.grid}>
+          {workouts.map((w) => (
+            <View key={w.id} style={styles.workoutCard}>
+              <View style={styles.rowBetween}>
+                <View style={styles.rowAlign}>
+                  <Dumbbell size={20} color="#1e293b" style={{ marginRight: 8 }} />
+                  <Text style={styles.workoutTitle}>{w.name}</Text>
+                </View>
+                <TouchableOpacity onPress={() => confirmDelete(w.id)} hitSlop={10}>
+                  <Trash2 size={20} color="#ef4444" />
+                </TouchableOpacity>
               </View>
-            ))}
-          </View>
-        ))}
-      </View>
-    </ScrollView>
+
+              <View style={styles.divider} />
+
+              {w.exercises.map((ex, index) => (
+                <View key={ex.id} style={[styles.rowBetweenItem, { marginTop: index === 0 ? 0 : 8 }]}>
+                  <Text style={styles.exerciseListText}>{ex.name}</Text>
+                  <View style={styles.badge}>
+                    <Text style={styles.exerciseListDetail}>{ex.sets}x{ex.reps}</Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+          ))}
+
+          {workouts.length === 0 && (
+            <View style={styles.emptyState}>
+              <Text style={styles.emptyText}>Você ainda não possui treinos cadastrados.</Text>
+            </View>
+          )}
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 };
-
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#020617', // slate-950
+    backgroundColor: '#f8fafc', // Light slate
     padding: 16,
   },
-  card: {
-    backgroundColor: '#0f172a', // slate-900
-    borderRadius: 24,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: '#1e293b',
+  header: {
+    marginTop: 40,
     marginBottom: 24,
   },
+  headerSubtitle: {
+    fontSize: 14,
+    color: '#64748b',
+  },
+  headerTitle: {
+    fontSize: 28,
+    fontWeight: '800',
+    color: '#1e293b',
+  },
+  card: {
+    backgroundColor: '#ffffff',
+    borderRadius: 20,
+    padding: 20,
+    marginBottom: 32,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 3,
+  },
   title: {
-    color: '#f8fafc',
-    fontSize: 20,
-    fontWeight: 'bold',
-    marginBottom: 20,
+    color: '#1e293b',
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  rowAlign: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 16,
   },
   innerCard: {
-    backgroundColor: 'rgba(30, 41, 59, 0.4)',
+    backgroundColor: '#f1f5f9',
     borderRadius: 16,
     padding: 16,
-    borderWidth: 1,
-    borderColor: '#334155',
-  },
-  innerTitle: {
-    color: '#f8fafc',
-    fontSize: 14,
-    fontWeight: '600',
-    marginBottom: 12,
-  },
-  label: {
-    color: '#94a3b8',
-    fontSize: 12,
-    marginBottom: 8,
-  },
-  labelSmall: {
-    color: '#94a3b8',
-    fontSize: 11,
-    marginBottom: 4,
     marginTop: 8,
   },
+  innerTitle: {
+    color: '#475569',
+    fontSize: 13,
+    fontWeight: '700',
+    marginBottom: 12,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  label: {
+    color: '#64748b',
+    fontSize: 12,
+    fontWeight: '600',
+    marginBottom: 6,
+    textTransform: 'uppercase',
+  },
+  labelSmall: {
+    color: '#64748b',
+    fontSize: 11,
+    marginBottom: 4,
+  },
   input: {
-    backgroundColor: '#1e293b',
+    backgroundColor: '#f8fafc',
     borderRadius: 12,
-    padding: 12,
-    color: '#fff',
+    padding: 14,
+    color: '#1e293b',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    marginBottom: 16,
+  },
+  inputWhite: {
+    backgroundColor: '#ffffff',
+    borderRadius: 10,
+    padding: 10,
+    color: '#1e293b',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
     marginBottom: 12,
   },
   row: {
@@ -270,78 +324,116 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
   },
   secondaryButton: {
-    backgroundColor: '#334155',
+    flexDirection: 'row',
+    backgroundColor: '#fff',
     padding: 12,
     borderRadius: 12,
     alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#2563eb',
+    marginTop: 4,
   },
-  buttonText: {
-    color: '#f8fafc',
-    fontWeight: '500',
+  secondaryButtonText: {
+    color: '#2563eb',
+    fontWeight: '600',
+    fontSize: 14,
   },
   primaryButton: {
+    flexDirection: 'row',
     backgroundColor: '#2563eb',
     padding: 16,
-    borderRadius: 12,
+    borderRadius: 14,
     alignItems: 'center',
+    justifyContent: 'center',
     marginTop: 24,
+    shadowColor: '#2563eb',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 4,
   },
   primaryButtonText: {
     color: '#fff',
-    fontWeight: 'bold',
+    fontWeight: '700',
     fontSize: 16,
   },
   exerciseItem: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    backgroundColor: '#1e293b',
+    backgroundColor: '#f8fafc',
     padding: 12,
-    borderRadius: 12,
-    marginBottom: 8,
+    borderRadius: 10,
+    marginBottom: 6,
+    borderLeftWidth: 3,
+    borderLeftColor: '#cbd5e1',
   },
   exerciseName: {
-    color: '#f8fafc',
+    color: '#334155',
     fontSize: 14,
+    fontWeight: '500',
   },
   exerciseDetail: {
-    color: '#94a3b8',
-    fontSize: 12,
+    color: '#64748b',
+    fontSize: 13,
+    fontWeight: 'bold',
   },
   emptyText: {
-    color: '#64748b',
-    fontStyle: 'italic',
-    fontSize: 12,
+    color: '#94a3b8',
+    fontSize: 13,
+    textAlign: 'center',
+    marginTop: 8,
   },
   grid: {
     gap: 16,
   },
   workoutCard: {
-    backgroundColor: '#0f172a',
+    backgroundColor: '#ffffff',
     padding: 20,
-    borderRadius: 24,
+    borderRadius: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 8,
+    elevation: 2,
     borderWidth: 1,
-    borderColor: '#1e293b',
+    borderColor: '#f1f5f9',
   },
   workoutTitle: {
-    color: '#fff',
-    fontSize: 18,
-    fontWeight: 'bold',
+    color: '#1e293b',
+    fontSize: 17,
+    fontWeight: '700',
+  },
+  divider: {
+    height: 1,
+    backgroundColor: '#f1f5f9',
+    marginVertical: 12,
   },
   rowBetweenItem: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 6,
+    alignItems: 'center',
   },
   exerciseListText: {
-    color: '#94a3b8',
-    fontSize: 13,
+    color: '#475569',
+    fontSize: 14,
+  },
+  badge: {
+    backgroundColor: '#f1f5f9',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
   },
   exerciseListDetail: {
-    color: '#64748b',
-    fontSize: 13,
+    color: '#1e293b',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  emptyState: {
+    alignItems: 'center',
+    padding: 40,
   }
 });
 

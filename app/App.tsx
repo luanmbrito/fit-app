@@ -6,10 +6,11 @@ import MetricsSection from '@/components/Metrics';
 import NutritionSection from '@/components/Nutrition';
 import ProfileSection from '@/components/Profile';
 import ScheduleSection from '@/components/Schedule';
+import WorkoutManagment from '@/components/WorkoutManagment';
 import WorkoutsSection from '@/components/Workouts';
 import { initDatabase } from '@/db/sqlite';
 import { createDrawerNavigator } from '@react-navigation/drawer';
-import { DarkTheme, NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer } from '@react-navigation/native';
 import { registerRootComponent } from 'expo'; // <--- Adicione isso
 import { SQLiteProvider } from 'expo-sqlite';
 import * as React from 'react';
@@ -27,6 +28,7 @@ function MyDrawer() {
         <Drawer.Screen name="Métricas" component={MetricsSection} />
         <Drawer.Screen name="Perfil" component={ProfileSection} />
         <Drawer.Screen name="Lista de Exercícios" component={ExercisesList} />
+        <Drawer.Screen name="Gerenciamento de Treino" component={WorkoutManagment} />
         <Drawer.Screen
           name="History"
           component={ExerciseHistory}
@@ -40,7 +42,7 @@ function MyDrawer() {
 
 export default function App() {
   return (
-    <NavigationContainer theme={DarkTheme}>
+    <NavigationContainer>
       <MyDrawer />
     </NavigationContainer>
   );

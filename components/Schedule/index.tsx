@@ -1,29 +1,38 @@
 import { useFocusEffect } from '@react-navigation/native';
 import { useSQLiteContext } from 'expo-sqlite';
 import React, { useCallback, useState } from 'react';
-import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Modal, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 const DAYS_OF_WEEK = ['Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado', 'Domingo'];
 
+// Interface para representar um dia na agenda
+interface ScheduleItem {
+  workout_id: number | null;
+  is_rest_day: number; // 0 ou 1
+}
+
 const ScheduleSection = () => {
   const db = useSQLiteContext();
-  const [workouts, setWorkouts] = useState<{id: number, name: string}[]>([]);
-  const [schedule, setSchedule] = useState<Record<string, number | null>>({});
+  const [workouts, setWorkouts] = useState<{ id: number, name: string }[]>([]);
+  // Agora o mapa guarda o objeto completo (treino e flag de descanso)
+  const [schedule, setSchedule] = useState<Record<string, ScheduleItem>>({});
   const [isModalVisible, setModalVisible] = useState(false);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
 
-  // 1. Carregar Treinos e Agenda do Banco
   const fetchData = useCallback(async () => {
     try {
-      // Buscar todos os treinos disponíveis
-      const allWorkouts = await db.getAllAsync<{id: number, name: string}>('SELECT id, name FROM workouts');
+      const allWorkouts = await db.getAllAsync<{ id: number, name: string }>('SELECT id, name FROM workouts');
       setWorkouts(allWorkouts);
 
-      // Buscar a agenda salva
-      const savedSchedule = await db.getAllAsync<{day: string, workout_id: number | null}>('SELECT * FROM schedule');
-      const scheduleMap: Record<string, number | null> = {};
+      // Buscando a nova coluna is_rest_day
+      const savedSchedule = await db.getAllAsync<{ day: string, workout_id: number | null, is_rest_day: number }>('SELECT * FROM schedule');
+      const scheduleMap: Record<string, ScheduleItem> = {};
+      
       savedSchedule.forEach(item => {
-        scheduleMap[item.day] = item.workout_id;
+        scheduleMap[item.day] = {
+          workout_id: item.workout_id,
+          is_rest_day: item.is_rest_day
+        };
       });
       setSchedule(scheduleMap);
     } catch (e) {
@@ -31,85 +40,119 @@ const ScheduleSection = () => {
     }
   }, [db]);
 
-  // Recarregar sempre que a tela focar (caso tenha criado treino novo em outra aba)
   useFocusEffect(
     useCallback(() => {
       fetchData();
     }, [fetchData])
   );
 
-  // 2. Salvar alteração no SQLite
-  const updateSchedule = async (day: string, workoutId: number | null) => {
+  // Função atualizada para lidar com treino ou descanso
+  const updateSchedule = async (day: string, workoutId: number | null, isRest: boolean) => {
     try {
-      // "INSERT OR REPLACE" é perfeito para agendas: ou cria o dia ou atualiza o treino dele
+      const isRestInt = isRest ? 1 : 0;
       await db.runAsync(
-        'INSERT OR REPLACE INTO schedule (day, workout_id) VALUES (?, ?);',
-        [day, workoutId]
+        'INSERT OR REPLACE INTO schedule (day, workout_id, is_rest_day) VALUES (?, ?, ?);',
+        [day, workoutId, isRestInt]
       );
       
-      setSchedule(prev => ({ ...prev, [day]: workoutId }));
+      setSchedule(prev => ({ 
+        ...prev, 
+        [day]: { workout_id: workoutId, is_rest_day: isRestInt } 
+      }));
       setModalVisible(false);
     } catch (e) {
       console.error("Erro ao salvar agenda:", e);
     }
   };
 
-  const getWorkoutName = (id: number | null) => {
-    return workouts.find(w => w.id === id)?.name || 'Descanso';
+  const getWorkoutDisplay = (day: string) => {
+    const item = schedule[day];
+    if (!item) return 'Definir rotina';
+    if (item.is_rest_day === 1) return 'Descanso 😴';
+    
+    return workouts.find(w => w.id === item.workout_id)?.name || 'Treino não encontrado';
   };
 
   return (
-    <ScrollView style={styles.container}>
+    <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+      <StatusBar barStyle="dark-content" />
       <Text style={styles.mainTitle}>Cronograma Semanal</Text>
       
       <View style={styles.grid}>
-        {DAYS_OF_WEEK.map((day) => (
-          <View key={day} style={styles.dayCard}>
-            <Text style={styles.dayTitle}>{day}</Text>
-            
-            <TouchableOpacity 
-              style={styles.selectButton}
-              onPress={() => {
-                setSelectedDay(day);
-                setModalVisible(true);
-              }}
-            >
-              <Text style={styles.selectButtonText}>
-                {schedule[day] ? getWorkoutName(schedule[day]) : 'Selecionar Treino'}
-              </Text>
-            </TouchableOpacity>
+        {DAYS_OF_WEEK.map((day) => {
+          const item = schedule[day];
+          const isRest = item?.is_rest_day === 1;
+          const hasWorkout = item?.workout_id !== null && item?.workout_id !== undefined && !isRest;
+          const isDefined = !!item;
 
-            {schedule[day] && (
-              <View style={styles.infoBox}>
-                <Text style={styles.infoLabel}>TREINO DO DIA</Text>
-                <Text style={styles.infoValue}>{getWorkoutName(schedule[day])}</Text>
+          return (
+            <View key={day} style={[styles.dayCard, isRest && styles.dayCardRest]}>
+              <View style={styles.dayHeader}>
+                <Text style={styles.dayTitle}>{day}</Text>
+                {isDefined && (
+                   <View style={[styles.activeDot, isRest ? styles.restDot : styles.workoutDot]} />
+                )}
               </View>
-            )}
-          </View>
-        ))}
+              
+              <TouchableOpacity 
+                style={[
+                    styles.selectButton, 
+                    hasWorkout && styles.selectButtonActive,
+                    isRest && styles.selectButtonRest
+                ]}
+                onPress={() => {
+                  setSelectedDay(day);
+                  setModalVisible(true);
+                }}
+              >
+                <Text style={[
+                    styles.selectButtonText, 
+                    hasWorkout && styles.selectButtonTextActive,
+                    isRest && styles.selectButtonTextRest
+                ]}>
+                  {getWorkoutDisplay(day)}
+                </Text>
+              </TouchableOpacity>
+
+              {isDefined && (
+                <View style={styles.infoBox}>
+                  <Text style={styles.infoLabel}>STATUS</Text>
+                  <Text style={styles.infoValue}>
+                    {isRest ? 'Recuperação muscular' : 'Treino agendado'}
+                  </Text>
+                </View>
+              )}
+            </View>
+          );
+        })}
       </View>
 
-      <Modal visible={isModalVisible} transparent animationType="fade">
+      <Modal visible={isModalVisible} transparent animationType="slide">
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Escolha o treino para {selectedDay}</Text>
+            <View style={styles.modalIndicator} />
+            <Text style={styles.modalTitle}>Rotina para {selectedDay}</Text>
             
             <TouchableOpacity 
-              style={styles.optionItem} 
-              onPress={() => updateSchedule(selectedDay!, null)}
+              style={[styles.optionItem, styles.restOption]} 
+              onPress={() => updateSchedule(selectedDay!, null, true)}
             >
-              <Text style={[styles.optionText, { color: '#ef4444' }]}>Descanso (Nenhum)</Text>
+              <Text style={styles.restOptionText}>Indicar Descanso 😴</Text>
             </TouchableOpacity>
 
-            {workouts.map((w) => (
-              <TouchableOpacity 
-                key={w.id} 
-                style={styles.optionItem}
-                onPress={() => updateSchedule(selectedDay!, w.id)}
-              >
-                <Text style={styles.optionText}>{w.name}</Text>
-              </TouchableOpacity>
-            ))}
+            <Text style={styles.sectionSubtitle}>Ou escolha um treino:</Text>
+
+            <ScrollView style={{ maxHeight: 300 }}>
+              {workouts.map((w) => (
+                <TouchableOpacity 
+                  key={w.id} 
+                  style={styles.optionItem}
+                  onPress={() => updateSchedule(selectedDay!, w.id, false)}
+                >
+                  <Text style={styles.optionText}>{w.name}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
 
             <TouchableOpacity style={styles.closeButton} onPress={() => setModalVisible(false)}>
               <Text style={styles.closeButtonText}>Cancelar</Text>
@@ -122,110 +165,37 @@ const ScheduleSection = () => {
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#020617',
-    padding: 16,
-  },
-  mainTitle: {
-    color: '#f8fafc',
-    fontSize: 22,
-    fontWeight: 'bold',
-    marginBottom: 20,
-    textAlign: 'center'
-  },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    paddingBottom: 40
-  },
-  dayCard: {
-    backgroundColor: '#0f172a',
-    width: '100%', // No mobile, cards em lista ficam melhores, mas você pode usar '48%' para 2 colunas
-    borderRadius: 24,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: '#1e293b',
-    marginBottom: 16,
-  },
-  dayTitle: {
-    color: '#e2e8f0',
-    fontSize: 16,
-    fontWeight: 'bold',
-    marginBottom: 12,
-  },
-  selectButton: {
-    backgroundColor: '#1e293b',
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: '#334155',
-  },
-  selectButtonText: {
-    color: '#cbd5e1',
-    fontSize: 14,
-  },
-  infoBox: {
-    marginTop: 16,
-    padding: 12,
-    backgroundColor: 'rgba(37, 99, 235, 0.1)',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(37, 99, 235, 0.2)',
-  },
-  infoLabel: {
-    fontSize: 10,
-    fontWeight: 'bold',
-    color: '#60a5fa',
-    letterSpacing: 1,
-    marginBottom: 4,
-  },
-  infoValue: {
-    color: '#f8fafc',
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  // Estilos do Modal
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.8)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20
-  },
-  modalContent: {
-    backgroundColor: '#0f172a',
-    width: '100%',
-    borderRadius: 24,
-    padding: 24,
-    borderWidth: 1,
-    borderColor: '#1e293b',
-  },
-  modalTitle: {
-    color: '#fff',
-    fontSize: 18,
-    fontWeight: 'bold',
-    marginBottom: 20,
-  },
-  optionItem: {
-    paddingVertical: 15,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1e293b',
-  },
-  optionText: {
-    color: '#f8fafc',
-    fontSize: 16,
-  },
-  closeButton: {
-    marginTop: 20,
-    alignItems: 'center',
-    padding: 10
-  },
-  closeButtonText: {
-    color: '#94a3b8',
-    fontSize: 14,
-  }
+  // ... Seus estilos anteriores ...
+  container: { flex: 1, backgroundColor: '#F8FAFC', padding: 20 },
+  mainTitle: { color: '#0F172A', fontSize: 26, fontWeight: '800', marginBottom: 24, marginTop: 20 },
+  grid: { paddingBottom: 40 },
+  dayCard: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 18, marginBottom: 16, borderWidth: 1, borderColor: '#F1F5F9' },
+  dayCardRest: { borderColor: '#FECACA', backgroundColor: '#FFFBFB' },
+  dayHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  dayTitle: { color: '#64748B', fontSize: 14, fontWeight: '600', textTransform: 'uppercase' },
+  activeDot: { width: 8, height: 8, borderRadius: 4 },
+  workoutDot: { backgroundColor: '#3B82F6' },
+  restDot: { backgroundColor: '#EF4444' },
+  selectButton: { backgroundColor: '#F1F5F9', borderRadius: 12, padding: 14, alignItems: 'center' },
+  selectButtonActive: { backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#DBEAFE' },
+  selectButtonRest: { backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FEE2E2' },
+  selectButtonText: { color: '#475569', fontSize: 16, fontWeight: '500' },
+  selectButtonTextActive: { color: '#2563EB', fontWeight: '600' },
+  selectButtonTextRest: { color: '#EF4444', fontWeight: '600' },
+  infoBox: { marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#F1F5F9' },
+  infoLabel: { fontSize: 10, fontWeight: 'bold', color: '#94A3B8', marginBottom: 2 },
+  infoValue: { color: '#64748B', fontSize: 12 },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.4)', justifyContent: 'flex-end' },
+  modalContent: { backgroundColor: '#FFFFFF', borderTopLeftRadius: 32, borderTopRightRadius: 32, padding: 24, paddingBottom: 40 },
+  modalIndicator: { width: 40, height: 4, backgroundColor: '#E2E8F0', borderRadius: 2, alignSelf: 'center', marginBottom: 20 },
+  modalTitle: { color: '#0F172A', fontSize: 20, fontWeight: 'bold', marginBottom: 10, textAlign: 'center' },
+  sectionSubtitle: { color: '#94A3B8', fontSize: 12, fontWeight: 'bold', textTransform: 'uppercase', marginBottom: 10, marginTop: 10 },
+  optionItem: { paddingVertical: 16, paddingHorizontal: 12, borderRadius: 12 },
+  optionText: { color: '#334155', fontSize: 16, fontWeight: '500' },
+  restOption: { backgroundColor: '#FEF2F2', marginBottom: 8, borderWidth: 1, borderColor: '#FEE2E2' },
+  restOptionText: { color: '#EF4444', fontSize: 16, fontWeight: '600', textAlign: 'center' },
+  closeButton: { marginTop: 16, backgroundColor: '#F1F5F9', padding: 16, borderRadius: 16, alignItems: 'center' },
+  closeButtonText: { color: '#64748B', fontSize: 16, fontWeight: '600' },
 });
 
 export default ScheduleSection;

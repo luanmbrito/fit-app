@@ -2,9 +2,18 @@ import { TypeExerciseHistory } from '@/types/workoutType';
 import { RouteProp, useRoute } from '@react-navigation/native';
 import { useSQLiteContext } from 'expo-sqlite';
 import React, { useEffect, useState } from 'react';
-import { Alert, Button, FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+    Alert,
+    FlatList,
+    KeyboardAvoidingView,
+    Platform,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View
+} from 'react-native';
 
-// types.ts ou App.tsx
 type RootStackParamList = {
   Home: undefined;
   History: { 
@@ -20,7 +29,6 @@ export default function ExerciseHistory() {
     const route = useRoute<RouteProp<RootStackParamList, 'History'>>();
     const { exerciseId, exerciseName } = route.params;
 
-    // Carregar histórico
     const fetchHistory = async () => {
         const result = await db.getAllAsync<TypeExerciseHistory>(
             'SELECT * FROM exercise_history WHERE exercise_id = ? ORDER BY date DESC',
@@ -29,16 +37,18 @@ export default function ExerciseHistory() {
         setHistory(result);
     };
 
-    // Salvar novo peso
     const saveWeight = async () => {
-        if (!weight) return;
+        if (!weight) {
+            Alert.alert('Atenção', 'Digite o peso antes de salvar.');
+            return;
+        }
         await db.runAsync(
             'INSERT INTO exercise_history (exercise_id, weight) VALUES (?, ?)',
             [exerciseId, parseFloat(weight)]
         );
-        Alert.alert('Sucesso', 'Peso registrado com sucesso!');
+        Alert.alert('Sucesso', 'Peso registrado!');
         setWeight('');
-        fetchHistory(); // Atualiza a lista
+        fetchHistory();
     };
 
     useEffect(() => {
@@ -46,78 +56,154 @@ export default function ExerciseHistory() {
     }, [exerciseId]);
 
     return (
-        <View style={styles.container}>
-            <Text style={styles.title}>Progresso: {exerciseName}</Text>
+        <KeyboardAvoidingView 
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'} 
+            style={styles.container}
+        >
+            <View style={styles.header}>
+                <Text style={styles.subtitle}>Histórico de</Text>
+                <Text style={styles.title}>{exerciseName}</Text>
+            </View>
 
-            <View style={styles.inputContainer}>
+            <View style={styles.inputCard}>
                 <TextInput
                     style={styles.input}
-                    placeholder="Peso (kg)"
-                    placeholderTextColor="#666" // Cor do placeholder
+                    placeholder="Ex: 85.5 kg"
+                    placeholderTextColor="#999"
                     keyboardType="numeric"
                     value={weight}
                     onChangeText={setWeight}
                 />
-                <Button title="Registrar" onPress={saveWeight} />
+                <TouchableOpacity style={styles.button} onPress={saveWeight}>
+                    <Text style={styles.buttonText}>Registrar</Text>
+                </TouchableOpacity>
             </View>
 
             <FlatList
                 data={history}
                 keyExtractor={(item) => item.id.toString()}
+                contentContainerStyle={styles.listContent}
                 renderItem={({ item }) => (
                     <View style={styles.historyItem}>
-                        <Text style={styles.date}>{new Date(item.date).toLocaleDateString('pt-BR')}</Text>
-                        <Text style={styles.weight}>{item.weight} kg</Text>
+                        <View>
+                            <Text style={styles.itemLabel}>Data do registro</Text>
+                            <Text style={styles.date}>
+                                {new Date(item.date).toLocaleDateString('pt-BR')}
+                            </Text>
+                        </View>
+                        <View style={styles.weightBadge}>
+                            <Text style={styles.weightText}>{item.weight} kg</Text>
+                        </View>
                     </View>
                 )}
+                ListEmptyComponent={
+                    <Text style={styles.emptyText}>Nenhum registro encontrado.</Text>
+                }
             />
-        </View>
+        </KeyboardAvoidingView>
     );
 }
 
 const styles = StyleSheet.create({
     container: { 
         flex: 1, 
-        padding: 20, 
-        backgroundColor: '#121212' // Fundo Dark
+        backgroundColor: '#F8F9FA' // Fundo Off-white (tendência moderna)
+    },
+    header: {
+        paddingHorizontal: 20,
+        paddingTop: 20,
+        marginBottom: 10
+    },
+    subtitle: {
+        fontSize: 14,
+        color: '#6c757d',
+        textTransform: 'uppercase',
+        letterSpacing: 1
     },
     title: { 
-        fontSize: 22, 
-        fontWeight: 'bold', 
-        marginBottom: 20, 
-        color: '#FFFFFF' // Texto Branco
+        fontSize: 28, 
+        fontWeight: '800', 
+        color: '#212529',
     },
-    inputContainer: { 
+    inputCard: { 
         flexDirection: 'row', 
-        marginBottom: 25, 
-        gap: 10,
-        alignItems: 'center'
+        backgroundColor: '#FFF',
+        margin: 20,
+        padding: 15,
+        borderRadius: 16,
+        gap: 12,
+        alignItems: 'center',
+        // Shadow para iOS
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.1,
+        shadowRadius: 8,
+        // Elevation para Android
+        elevation: 5,
     },
     input: { 
         flex: 1, 
-        backgroundColor: '#1E1E1E', // Fundo do input levemente mais claro
-        color: '#FFFFFF', // Cor do texto digitado
+        backgroundColor: '#F1F3F5', 
+        color: '#212529', 
         paddingHorizontal: 15,
-        paddingVertical: 10,
-        borderRadius: 8,
-        borderWidth: 1,
-        borderColor: '#333', // Borda sutil
+        height: 50,
+        borderRadius: 12,
+        fontSize: 16,
+    },
+    button: {
+        backgroundColor: '#007AFF', // Azul sistema Apple
+        height: 50,
+        paddingHorizontal: 20,
+        borderRadius: 12,
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    buttonText: {
+        color: '#FFF',
+        fontWeight: 'bold',
+        fontSize: 16,
+    },
+    listContent: {
+        paddingHorizontal: 20,
+        paddingBottom: 20,
     },
     historyItem: {
         flexDirection: 'row',
         justifyContent: 'space-between',
-        paddingVertical: 15,
-        paddingHorizontal: 5,
-        borderBottomWidth: 1,
-        borderColor: '#222', // Linha divisória escura
+        alignItems: 'center',
+        backgroundColor: '#FFF',
+        padding: 16,
+        borderRadius: 12,
+        marginBottom: 10,
+        borderWidth: 1,
+        borderColor: '#E9ECEF',
+    },
+    itemLabel: {
+        fontSize: 10,
+        color: '#ADB5BD',
+        textTransform: 'uppercase',
+        marginBottom: 2,
     },
     date: { 
-        color: '#A0A0A0', // Cinza suave para a data
-        fontSize: 14 
+        color: '#495057', 
+        fontSize: 15,
+        fontWeight: '500'
     },
-    weight: { 
-        fontWeight: 'bold', 
+    weightBadge: {
+        backgroundColor: '#E7F1FF',
+        paddingVertical: 6,
+        paddingHorizontal: 12,
+        borderRadius: 8,
+    },
+    weightText: { 
+        fontWeight: '700', 
         fontSize: 16, 
-        color: '#0A84FF' // Destaque no peso com o azul do tema
+        color: '#007AFF' 
+    },
+    emptyText: {
+        textAlign: 'center',
+        color: '#ADB5BD',
+        marginTop: 40,
+        fontSize: 16,
     }
 });

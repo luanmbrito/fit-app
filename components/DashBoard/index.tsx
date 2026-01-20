@@ -5,27 +5,24 @@ import {
   Target,
   TrendingUp
 } from 'lucide-react-native';
-import React, { useState } from 'react';
+import React from 'react';
 import {
   Dimensions,
+  SafeAreaView,
   ScrollView,
+  StatusBar,
   StyleSheet,
   Text,
   View
 } from 'react-native';
 import { LineChart } from 'react-native-chart-kit';
 
-const DashboardSection = () => {
-  const [isAiLoading, setIsAiLoading] = useState(false);
-  const [aiSuggestions, setAiSuggestions] = useState<any>(null);
+const { width: screenWidth } = Dimensions.get("window");
 
+const DashboardSection = () => {
   const mockData = {
-    // Objeto 'store' contendo perfil e medições para o gráfico
     store: {
-      profile: {
-        weight: 82.5,
-        goal: "Perda de Peso",
-      },
+      profile: { weight: 82.5, goal: "Perda de Peso" },
       measurements: [
         { date: '2023-10-01', weight: 85.0 },
         { date: '2023-10-08', weight: 84.2 },
@@ -34,123 +31,165 @@ const DashboardSection = () => {
         { date: '2023-10-29', weight: 82.5 },
       ],
     },
-    // Valor da Taxa Metabólica Basal
     bmr: 1850.45,
-    // Macros do dia
-    dailyMacros: {
-      calories: 1640,
-      protein: 150,
-      carbs: 180,
-      fats: 60
-    }
+    dailyMacros: { calories: 1640 }
   };
 
-  const screenWidth = Dimensions.get("window").width;
-
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 40 }}>
-      {/* Grid de Stats (Simulado com Flexbox) */}
-      <View style={styles.statsGrid}>
-        <StatCard label="Peso Atual" value={`${mockData.store.profile.weight} kg`} icon={<Scale color="#3b82f6" size={20} />} />
-        <StatCard label="Meta" value={mockData.store.profile.goal} icon={<Target color="#a855f7" size={20} />} />
-        <StatCard label="Consumo" value={`${mockData.dailyMacros.calories.toFixed(0)} kcal`} icon={<PieIcon color="#10b981" size={20} />} />
-        <StatCard label="TMB" value={`${mockData.bmr.toFixed(0)} kcal`} icon={<Activity color="#f97316" size={20} />} />
-      </View>
-
-      {/* Gráfico de Evolução */}
-      <View style={styles.card}>
-        <View style={styles.cardHeader}>
-          <TrendingUp size={20} color="#3b82f6" />
-          <Text style={styles.cardTitle}>Evolução de Peso</Text>
+    <SafeAreaView style={styles.container}>
+      <StatusBar barStyle="dark-content" />
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        
+        <View style={styles.header}>
+          <Text style={styles.greeting}>Meu Painel</Text>
+          <Text style={styles.dateText}>Hoje, 24 de Outubro</Text>
         </View>
 
-        <LineChart
-          data={{
-            labels: mockData.store.measurements.map((m: any) =>
-              new Date(m.date).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
-            ).slice(-5), // Pega os últimos 5 para não poluir a tela pequena
-            datasets: [{ data: mockData.store.measurements.map((m: any) => m.weight).slice(-5) }]
-          }}
-          width={screenWidth - 60}
-          height={220}
-          chartConfig={{
-            backgroundColor: "#0f172a",
-            backgroundGradientFrom: "#0f172a",
-            backgroundGradientTo: "#0f172a",
-            decimalPlaces: 1,
-            color: (opacity = 1) => `rgba(59, 130, 246, ${opacity})`,
-            labelColor: (opacity = 1) => `rgba(148, 163, 184, ${opacity})`,
-            style: { borderRadius: 16 },
-            propsForDots: { r: "6", strokeWidth: "2", stroke: "#3b82f6" }
-          }}
-          bezier
-          style={styles.chart}
-        />
-      </View>
-    </ScrollView>
+        <View style={styles.statsGrid}>
+          <StatCard 
+            label="Peso Atual" 
+            value={`${mockData.store.profile.weight}`} 
+            unit="kg"
+            color="#3b82f6"
+            icon={<Scale color="#3b82f6" size={18} />} 
+          />
+          <StatCard 
+            label="Meta" 
+            value="Perda" 
+            unit="Peso"
+            color="#a855f7"
+            icon={<Target color="#a855f7" size={18} />} 
+          />
+          <StatCard 
+            label="Consumo" 
+            value={`${mockData.dailyMacros.calories}`} 
+            unit="kcal"
+            color="#10b981"
+            icon={<PieIcon color="#10b981" size={18} />} 
+          />
+          <StatCard 
+            label="TMB" 
+            value={`${mockData.bmr.toFixed(0)}`} 
+            unit="kcal"
+            color="#f97316"
+            icon={<Activity color="#f97316" size={18} />} 
+          />
+        </View>
+
+        <View style={styles.chartCard}>
+          <View style={styles.cardHeader}>
+            <View style={styles.headerIconTitle}>
+              <TrendingUp size={20} color="#3b82f6" />
+              <Text style={styles.cardTitle}>Evolução de Peso</Text>
+            </View>
+          </View>
+
+          <LineChart
+            data={{
+              labels: mockData.store.measurements.map((m) => 
+                new Date(m.date).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
+              ).slice(-5),
+              datasets: [{ data: mockData.store.measurements.map((m) => m.weight).slice(-5) }]
+            }}
+            width={screenWidth - 48}
+            height={200}
+            withInnerLines={true}
+            segments={4}
+            chartConfig={{
+              backgroundColor: "#ffffff",
+              backgroundGradientFrom: "#ffffff",
+              backgroundGradientTo: "#ffffff",
+              decimalPlaces: 1,
+              color: (opacity = 1) => `rgba(59, 130, 246, ${opacity})`,
+              labelColor: (opacity = 1) => `#64748b`,
+              propsForDots: { r: "5", strokeWidth: "2", stroke: "#ffffff" },
+              fillShadowGradientFrom: "#3b82f6",
+              fillShadowGradientTo: "#ffffff",
+              fillShadowGradientFromOpacity: 0.15,
+            }}
+            bezier
+            style={styles.chart}
+          />
+        </View>
+      </ScrollView>
+    </SafeAreaView>
   );
 };
 
-// Componente Interno StatCard
-const StatCard = ({ label, value, icon }: any) => (
+const StatCard = ({ label, value, unit, icon, color }: any) => (
   <View style={styles.statCard}>
-    {icon}
-    <Text style={styles.statLabel}>{label}</Text>
-    <Text style={styles.statValue}>{value}</Text>
+    <View style={[styles.iconWrapper, { backgroundColor: `${color}15` }]}>
+      {icon}
+    </View>
+    <View>
+      <Text style={styles.statLabel}>{label}</Text>
+      <View style={styles.valueRow}>
+        <Text style={styles.statValue}>{value}</Text>
+        <Text style={styles.statUnit}> {unit}</Text>
+      </View>
+    </View>
   </View>
 );
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#020617', padding: 16 },
+  container: { flex: 1, backgroundColor: '#f8fafc' },
+  scrollContent: { padding: 24 },
+  header: { marginBottom: 24 },
+  greeting: { color: '#0f172a', fontSize: 28, fontWeight: '800', letterSpacing: -0.5 },
+  dateText: { color: '#64748b', fontSize: 14, marginTop: 4 },
   statsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-    marginBottom: 20
+    marginBottom: 8
   },
   statCard: {
-    backgroundColor: '#0f172a',
+    backgroundColor: '#ffffff',
     width: '48%',
     padding: 16,
     borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#1e293b',
-    marginBottom: 12,
-    alignItems: 'center'
+    marginBottom: 16,
+    // Soft Shadow para Tema Claro
+    shadowColor: "#64748b",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 3,
   },
-  statLabel: { color: '#94a3b8', fontSize: 12, marginTop: 8 },
-  statValue: { color: '#f8fafc', fontSize: 16, fontWeight: 'bold' },
-  card: {
-    backgroundColor: '#0f172a',
+  iconWrapper: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 12
+  },
+  statLabel: { color: '#64748b', fontSize: 13, fontWeight: '500', marginBottom: 2 },
+  valueRow: { flexDirection: 'row', alignItems: 'baseline' },
+  statValue: { color: '#1e293b', fontSize: 20, fontWeight: 'bold' },
+  statUnit: { color: '#94a3b8', fontSize: 12, fontWeight: '600' },
+  chartCard: {
+    backgroundColor: '#ffffff',
     borderRadius: 24,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: '#1e293b',
-    marginBottom: 20
+    paddingTop: 24,
+    paddingBottom: 10,
+    marginTop: 8,
+    shadowColor: "#64748b",
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.1,
+    shadowRadius: 24,
+    elevation: 4,
   },
-  cardHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 16 },
-  cardTitle: { color: '#f8fafc', fontSize: 18, fontWeight: 'bold', marginLeft: 8 },
-  chart: { marginVertical: 8, borderRadius: 16 },
-  aiContent: { gap: 12 },
-  aiBubble: {
-    backgroundColor: 'rgba(30, 41, 59, 0.5)',
-    padding: 15,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#334155'
+  cardHeader: { 
+    paddingHorizontal: 20, 
+    marginBottom: 10 
   },
-  aiLabel: { fontSize: 14, fontWeight: '600', marginBottom: 4 },
-  aiText: { color: '#cbd5e1', fontSize: 13, fontStyle: 'italic' },
-  emptyAi: { alignItems: 'center', padding: 20 },
-  emptyText: { color: '#94a3b8', fontSize: 12, textAlign: 'center', marginVertical: 12 },
-  button: {
-    backgroundColor: '#2563eb',
-    width: '100%',
-    padding: 12,
-    borderRadius: 12,
-    alignItems: 'center'
-  },
-  buttonText: { color: '#fff', fontSize: 14, fontWeight: 'bold' }
+  headerIconTitle: { flexDirection: 'row', alignItems: 'center' },
+  cardTitle: { color: '#1e293b', fontSize: 17, fontWeight: '700', marginLeft: 8 },
+  chart: { 
+    borderRadius: 24,
+    marginLeft: -15 // Ajuste para centralizar as labels
+  }
 });
 
 export default DashboardSection;
